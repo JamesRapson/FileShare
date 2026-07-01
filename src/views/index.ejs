@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>S3 File Share</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">☁️ S3 File Share <span class="bucket-name"><%= bucket %></span></div>
+    <div class="user">
+      <% if (user.picture) { %><img class="avatar" src="<%= user.picture %>" alt="" referrerpolicy="no-referrer" /><% } %>
+      <span class="user-name"><%= user.name %></span>
+      <form method="post" action="/auth/logout" class="logout-form">
+        <button type="submit" class="btn btn-ghost">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <nav class="breadcrumb" id="breadcrumb"></nav>
+    <div class="toolbar-actions">
+      <button class="btn" id="newFolderBtn">New folder</button>
+      <button class="btn btn-primary" id="uploadBtn">Upload</button>
+      <input type="file" id="fileInput" multiple hidden />
+    </div>
+  </div>
+
+  <div class="selection-bar" id="selectionBar" hidden>
+    <span class="selection-count" id="selectionCount">0 selected</span>
+    <div class="selection-actions">
+      <button class="btn btn-sm" id="bulkDownload" type="button">Download</button>
+      <button class="btn btn-sm" id="bulkMove" type="button">Move</button>
+      <button class="btn btn-sm btn-danger" id="bulkDelete" type="button">Delete</button>
+      <button class="btn btn-sm btn-ghost" id="bulkClear" type="button">Clear</button>
+    </div>
+  </div>
+
+  <main class="content" id="dropZone">
+    <div class="drop-hint" id="dropHint">Drop files here to upload</div>
+    <table class="listing">
+      <thead>
+        <tr>
+          <th class="col-check"><input type="checkbox" id="selectAll" aria-label="Select all files" /></th>
+          <th class="col-name">Name</th>
+          <th class="col-size">Size</th>
+          <th class="col-modified">Modified</th>
+          <th class="col-actions"></th>
+        </tr>
+      </thead>
+      <tbody id="listingBody"></tbody>
+    </table>
+    <div class="empty" id="emptyState" hidden>This folder is empty.</div>
+    <div class="loading" id="loadingState" hidden>Loading…</div>
+  </main>
+
+  <div class="uploads" id="uploads" hidden>
+    <div class="uploads-header">Uploads</div>
+    <div id="uploadList"></div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <div class="modal" id="moveModal" hidden>
+    <div class="modal-backdrop" id="moveBackdrop"></div>
+    <div class="modal-card">
+      <div class="modal-title" id="moveTitle">Move file</div>
+      <label class="modal-label" for="moveFolderSelect">Destination folder</label>
+      <select id="moveFolderSelect" class="select"></select>
+      <div class="modal-actions">
+        <button class="btn" id="moveCancel" type="button">Cancel</button>
+        <button class="btn btn-primary" id="moveConfirm" type="button">Move here</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="lightbox" id="lightbox" hidden>
+    <div class="lightbox-backdrop" id="lightboxBackdrop"></div>
+    <div class="lightbox-content">
+      <div class="lightbox-bar">
+        <span class="lightbox-title" id="lightboxTitle"></span>
+        <div class="lightbox-actions">
+          <a class="btn btn-sm" id="lightboxDownload" href="#">Download</a>
+          <button class="btn btn-sm" id="lightboxClose" type="button">Close</button>
+        </div>
+      </div>
+      <div class="lightbox-stage">
+        <img class="lightbox-img" id="lightboxImg" alt="" />
+        <div class="lightbox-loading" id="lightboxLoading">Loading…</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row-menu" id="rowMenu" hidden role="menu">
+    <button class="row-menu-item" data-action="download" role="menuitem" type="button">Download</button>
+    <button class="row-menu-item" data-action="rename" role="menuitem" type="button">Rename</button>
+    <button class="row-menu-item" data-action="move" role="menuitem" type="button">Move</button>
+    <button class="row-menu-item row-menu-danger" data-action="delete" role="menuitem" type="button">Delete</button>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

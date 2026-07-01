@@ -1,0 +1,184 @@
+'use strict';
+
+const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
+const config = require('./config');
+
+const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+
+/**
+ * Build the Google authorization URL and the random `state` value that must
+ * be echoed back on the callback to protect against CSRF.
+ */
+function buildAuthorizationUrl() {
+  const state = crypto.randomBytes(16).toString('hex');
+  const params = new URLSearchParams({
+    client_id: config.google.clientId,
+    redirect_uri: config.redirectUri(),
+    response_type: 'code',
+    scope: 'openid email profile',
+    access_type: 'online',
+    prompt: 'select_account',
+    state,
+  });
+  if (config.allowedDomain) {
+    // Hint Google to restrict to a hosted domain (still re-verified server side).
+    params.set('hd', config.allowedDomain);
+  }
+  return { url: `${GOOGLE_AUTH_URL}?${params.toString()}`, state };
+}
+
+/**
+ * Exchange an authorization code for tokens, then decode the id_token to get
+ * the user's profile. Returns { email, name, picture, emailVerified, hd }.
+ */
+async function exchangeCodeForProfile(code) {
+  const body = new URLSearchParams({
+    code,
+    client_id: config.google.clientId,
+    client_secret: config.google.clientSecret,
+    redirect_uri: config.redirectUri(),
+    grant_type: 'authorization_code',
+  });
+
+  const res = await fetch(GOOGLE_TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString(),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Token exchange failed (${res.status}): ${text}`);
+  }
+
+  const tokens = await res.json();
+  if (!tokens.id_token) {
+    throw new Error('No id_token returned from Google');
+  }
+
+  // The id_token is a signed JWT from Google. We decode (not cryptographically
+  // verify) it here because it was just received over TLS directly from
+  // Google's token endpoint in exchange for our client secret.
+  const claims = jwt.decode(tokens.id_token);
+  if (!claims || !claims.email) {
+    throw new Error('id_token did not contain an email claim');
+  }
+
+  return {
+    email: String(claims.email).toLowerCase(),
+    name: claims.name || claims.email,
+    picture: claims.picture || '',
+    emailVerified: claims.email_verified === true,
+    hd: claims.hd ? String(claims.hd).toLowerCase() : '',
+  };
+}
+
+/**
+ * Apply the configured access-control policy to a Google profile.
+ * Returns { allowed: boolean, reason?: string }.
+ */
+function authorizeProfile(profile) {
+  if (!profile.emailVerified) {
+    return { allowed: false, reason: 'Your Google email address is not verified.' };
+  }
+  if (config.allowedEmails.length > 0) {
+    if (!config.allowedEmails.includes(profile.email)) {
+      return { allowed: false, reason: 'This account is not on the allow-list.' };
+    }
+    return { allowed: true };
+  }
+  if (config.allowedDomain) {
+    const domainFromEmail = profile.email.split('@')[1] || '';
+    if (profile.hd !== config.allowedDomain && domainFromEmail !== config.allowedDomain) {
+      return { allowed: false, reason: `Only ${config.allowedDomain} accounts may sign in.` };
+    }
+    return { allowed: true };
+  }
+  return { allowed: true };
+}
+
+/** Create the signed session JWT stored in the auth cookie. */
+function createSessionToken(profile) {
+  return jwt.sign(
+    { email: profile.email, name: profile.name, picture: profile.picture },
+    config.sessionSecret,
+    { expiresIn: config.sessionTtlSeconds }
+  );
+}
+
+/** Verify a session token and return the user, or null if invalid/expired. */
+function verifySessionToken(token) {
+  if (!token) return null;
+  try {
+    const payload = jwt.verify(token, config.sessionSecret);
+    return { email: payload.email, name: payload.name, picture: payload.picture };
+  } catch (err) {
+    return null;
+  }
+}
+
+const cookieBaseOptions = () => ({
+  httpOnly: true,
+  secure: config.isProduction,
+  sameSite: 'lax',
+  path: '/',
+});
+
+/**
+ * Express middleware: populates req.user from the session cookie if present
+ * and valid. Does not block the request.
+ */
+function loadUser(req, res, next) {
+  const token = req.cookies ? req.cookies[config.sessionCookieName] : null;
+  req.user = verifySessionToken(token);
+  next();
+}
+
+/** Express middleware that requires an authenticated user. */
+function requireAuth(req, res, next) {
+  if (req.user) return next();
+  // Use originalUrl: when this middleware is mounted under /api, req.path is
+  // stripped of the mount prefix (e.g. "/list"), so it can't be used here.
+  if (req.originalUrl.split('?')[0].startsWith('/api/')) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  return res.redirect('/login');
+}
+
+function setSessionCookie(res, token) {
+  res.cookie(config.sessionCookieName, token, {
+    ...cookieBaseOptions(),
+    maxAge: config.sessionTtlSeconds * 1000,
+  });
+}
+
+function clearSessionCookie(res) {
+  res.clearCookie(config.sessionCookieName, cookieBaseOptions());
+}
+
+function setStateCookie(res, state) {
+  res.cookie(config.oauthStateCookieName, state, {
+    ...cookieBaseOptions(),
+    maxAge: 10 * 60 * 1000, // 10 minutes
+  });
+}
+
+function clearStateCookie(res) {
+  res.clearCookie(config.oauthStateCookieName, cookieBaseOptions());
+}
+
+module.exports = {
+  buildAuthorizationUrl,
+  exchangeCodeForProfile,
+  authorizeProfile,
+  createSessionToken,
+  verifySessionToken,
+  loadUser,
+  requireAuth,
+  setSessionCookie,
+  clearSessionCookie,
+  setStateCookie,
+  clearStateCookie,
+};

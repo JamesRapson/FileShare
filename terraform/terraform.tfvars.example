@@ -1,0 +1,26 @@
+# Copy to terraform.tfvars and fill in. terraform.tfvars is gitignored.
+
+aws_region   = "us-east-1"
+project_name = "fileshareapp"
+
+# The S3 bucket the app manages. Bucket names are globally unique.
+bucket_name   = "my-company-fileshare-bucket"
+create_bucket = true # set false to use an existing bucket
+
+# Google OAuth credentials (from Google Cloud Console > Credentials).
+google_client_id     = "xxxxxxxx.apps.googleusercontent.com"
+google_client_secret = "GOCSPX-xxxxxxxxxxxxxxxx"
+
+# A long random string used to sign session cookies, e.g. `openssl rand -hex 32`.
+session_secret = "change-me-to-a-long-random-value"
+
+# Optional access control (leave both empty to allow any Google account):
+allowed_domain = ""           # e.g. "example.com" to restrict to one Workspace domain
+allowed_emails = ""           # e.g. "alice@example.com,bob@example.com"
+
+# Optional custom domain. Leave custom_domain empty to use the API Gateway URL.
+# When set, certificate_arn is required (ACM cert in the SAME region as the API).
+# route53_zone_name is optional — if blank it is derived from custom_domain.
+custom_domain     = "fileshare.yallambee.net"
+certificate_arn   = "arn:aws:acm:ap-southeast-2:123456789012:certificate/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+route53_zone_name = "yallambee.net"
