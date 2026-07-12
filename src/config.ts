@@ -1,13 +1,11 @@
-'use strict';
-
 /**
  * Centralised configuration, sourced from environment variables.
  *
- * In local development these are loaded from a .env file (see local.js).
+ * In local development these are loaded from a .env file (see local.ts).
  * In Lambda they are provided by Terraform as function environment variables.
  */
 
-function required(name) {
+function required(name: string): string {
   const value = process.env[name];
   if (!value) {
     throw new Error(`Missing required environment variable: ${name}`);
@@ -55,11 +53,12 @@ const config = {
   oauthStateCookieName: 'fsapp_oauth_state',
 
   isProduction: process.env.NODE_ENV === 'production',
+
+  redirectUri(): string {
+    return `${config.baseUrl.replace(/\/$/, '')}/auth/google/callback`;
+  },
+
+  required,
 };
 
-config.redirectUri = () =>
-  `${config.baseUrl.replace(/\/$/, '')}/auth/google/callback`;
-
-config.required = required;
-
-module.exports = config;
+export default config;

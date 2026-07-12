@@ -27,21 +27,26 @@ or delete objects.
 
 ## Project layout
 
+The server is written in **TypeScript** (compiled to JavaScript for Lambda by
+`tsc`); the browser client under `public/` is plain JavaScript.
+
 ```
-FileShareApp/
-├── lambda.js              # Lambda handler (wraps Express via serverless-http)
-├── local.js               # Local dev server (node local.js)
+FileShare/
+├── lambda.ts              # Lambda handler (wraps Express via serverless-http)
+├── local.ts               # Local dev server (npm start -> tsx)
+├── tsconfig.json          # TypeScript compiler config (server)
 ├── src/
-│   ├── app.js             # Express app + routes wiring
-│   ├── auth.js            # Google OAuth + session cookie logic
-│   ├── config.js          # Environment-driven configuration
-│   ├── s3.js              # S3 operations (list/presign/delete/move/folder)
+│   ├── app.ts             # Express app + routes wiring
+│   ├── auth.ts            # Google OAuth + session cookie logic
+│   ├── config.ts          # Environment-driven configuration
+│   ├── s3.ts              # S3 operations (list/presign/delete/move/folder)
 │   ├── routes/
-│   │   ├── authRoutes.js  # /auth/google, /auth/google/callback, /auth/logout
-│   │   └── apiRoutes.js   # /api/* JSON endpoints
+│   │   ├── authRoutes.ts  # /auth/google, /auth/google/callback, /auth/logout
+│   │   └── apiRoutes.ts   # /api/* JSON endpoints
+│   ├── types/             # Ambient type declarations (e.g. req.user)
 │   └── views/             # EJS server-rendered pages (login, index)
-├── public/                # Client JS + CSS (served at /static)
-├── scripts/build.js       # Builds build/lambda for Terraform to zip
+├── public/                # Client JS + CSS (plain JS, served at /static)
+├── scripts/build.js       # Compiles TS + assembles build/lambda for Terraform
 └── terraform/             # Lambda + API Gateway + IAM + S3 infrastructure
 ```
 
@@ -51,6 +56,15 @@ FileShareApp/
 - An AWS account with credentials configured locally (`aws configure` / SSO)
 - Terraform 1.3+
 - A Google Cloud project with an OAuth 2.0 **Web application** client
+
+## Scripts
+
+| Command | What it does |
+|---------|--------------|
+| `npm start` | Run the server locally via `tsx` (no compile step needed). |
+| `npm run dev` | Same, with watch/reload on file changes. |
+| `npm run typecheck` | Type-check with `tsc --noEmit` (no output). |
+| `npm run build` | Compile TS to `dist/`, then assemble `build/lambda` for deploy. |
 
 ## 1. Configure Google OAuth
 

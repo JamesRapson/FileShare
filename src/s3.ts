@@ -1,6 +1,4 @@
-'use strict';
-
-const {
+import {
   S3Client,
   ListObjectsV2Command,
   DeleteObjectCommand,
@@ -8,19 +6,37 @@ const {
   PutObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
-} = require('@aws-sdk/client-s3');
-const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
-const config = require('./config');
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import config from './config';
 
-const client = new S3Client({ region: config.region });
+export const client = new S3Client({ region: config.region });
 
 const DELIMITER = '/';
+
+export interface FolderEntry {
+  name: string;
+  prefix: string;
+}
+
+export interface FileEntry {
+  key: string;
+  name: string;
+  size?: number;
+  lastModified?: Date;
+}
+
+export interface DirectoryListing {
+  prefix: string;
+  folders: FolderEntry[];
+  files: FileEntry[];
+}
 
 /**
  * Normalise a folder prefix: no leading slash, exactly one trailing slash
  * (or empty string for the root).
  */
-function normalizePrefix(prefix) {
+export function normalizePrefix(prefix: string | undefined | null): string {
   if (!prefix) return '';
   let p = String(prefix).replace(/^\/+/, '');
   if (p && !p.endsWith(DELIMITER)) p += DELIMITER;
@@ -28,7 +44,7 @@ function normalizePrefix(prefix) {
 }
 
 /** Reject keys that try to escape via traversal or absolute paths. */
-function isSafeKey(key) {
+export function isSafeKey(key: unknown): key is string {
   if (typeof key !== 'string' || key.length === 0) return false;
   if (key.length > 1024) return false;
   if (key.startsWith('/')) return false;
@@ -40,11 +56,11 @@ function isSafeKey(key) {
  * List the immediate folders and objects under a prefix, mimicking a single
  * directory level using the S3 delimiter.
  */
-async function listDirectory(prefix) {
+export async function listDirectory(prefix: string): Promise<DirectoryListing> {
   const Prefix = normalizePrefix(prefix);
-  const folders = [];
-  const files = [];
-  let ContinuationToken;
+  const folders: FolderEntry[] = [];
+  const files: FileEntry[] = [];
+  let ContinuationToken: string | undefined;
 
   do {
     const out = await client.send(
@@ -58,17 +74,19 @@ async function listDirectory(prefix) {
 
     for (const cp of out.CommonPrefixes || []) {
       const full = cp.Prefix; // e.g. "photos/2024/"
+      if (!full) continue;
       const name = full.slice(Prefix.length).replace(/\/$/, '');
       if (name) folders.push({ name, prefix: full });
     }
 
     for (const obj of out.Contents || []) {
+      const key = obj.Key;
       // Skip the folder placeholder object that represents the prefix itself.
-      if (obj.Key === Prefix) continue;
-      const name = obj.Key.slice(Prefix.length);
+      if (!key || key === Prefix) continue;
+      const name = key.slice(Prefix.length);
       if (!name) continue;
       files.push({
-        key: obj.Key,
+        key,
         name,
         size: obj.Size,
         lastModified: obj.LastModified,
@@ -89,9 +107,9 @@ async function listDirectory(prefix) {
  * Returns a sorted array of full prefixes, e.g. ["photos/", "photos/2024/"].
  * Used to populate the "move to folder" picker.
  */
-async function listAllFolders() {
-  const set = new Set();
-  let ContinuationToken;
+export async function listAllFolders(): Promise<string[]> {
+  const set = new Set<string>();
+  let ContinuationToken: string | undefined;
 
   do {
     const out = await client.send(
@@ -99,6 +117,7 @@ async function listAllFolders() {
     );
     for (const obj of out.Contents || []) {
       const key = obj.Key;
+      if (!key) continue;
       // Add every ancestor prefix of this key.
       let idx = key.indexOf(DELIMITER);
       while (idx !== -1) {
@@ -113,7 +132,7 @@ async function listAllFolders() {
 }
 
 /** Presigned PUT URL so the browser can upload directly to S3. */
-async function presignUpload(key, contentType) {
+export async function presignUpload(key: string, contentType?: string): Promise<string> {
   if (!isSafeKey(key)) throw new Error('Invalid object key');
   const command = new PutObjectCommand({
     Bucket: config.bucket,
@@ -124,9 +143,9 @@ async function presignUpload(key, contentType) {
 }
 
 /** Presigned GET URL so the browser can download directly from S3. */
-async function presignDownload(key) {
+export async function presignDownload(key: string): Promise<string> {
   if (!isSafeKey(key)) throw new Error('Invalid object key');
-  const filename = key.split('/').pop();
+  const filename = key.split('/').pop() || 'download';
   const command = new GetObjectCommand({
     Bucket: config.bucket,
     Key: key,
@@ -135,13 +154,13 @@ async function presignDownload(key) {
   return getSignedUrl(client, command, { expiresIn: config.presignExpirySeconds });
 }
 
-async function deleteObject(key) {
+export async function deleteObject(key: string): Promise<void> {
   if (!isSafeKey(key)) throw new Error('Invalid object key');
   await client.send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }));
 }
 
 /** Move (rename) an object by copying then deleting the source. */
-async function moveObject(sourceKey, destKey) {
+export async function moveObject(sourceKey: string, destKey: string): Promise<void> {
   if (!isSafeKey(sourceKey) || !isSafeKey(destKey)) {
     throw new Error('Invalid object key');
   }
@@ -160,35 +179,19 @@ async function moveObject(sourceKey, destKey) {
  * Create a folder by writing a zero-byte placeholder object whose key ends
  * with a slash. S3 has no real folders; this makes empty folders visible.
  */
-async function createFolder(prefix) {
+export async function createFolder(prefix: string): Promise<string> {
   const key = normalizePrefix(prefix);
   if (!key || !isSafeKey(key)) throw new Error('Invalid folder name');
-  await client.send(
-    new PutObjectCommand({ Bucket: config.bucket, Key: key, Body: '' })
-  );
+  await client.send(new PutObjectCommand({ Bucket: config.bucket, Key: key, Body: '' }));
   return key;
 }
 
-async function objectExists(key) {
+export async function objectExists(key: string): Promise<boolean> {
   if (!isSafeKey(key)) return false;
   try {
     await client.send(new HeadObjectCommand({ Bucket: config.bucket, Key: key }));
     return true;
-  } catch (err) {
+  } catch {
     return false;
   }
 }
-
-module.exports = {
-  client,
-  normalizePrefix,
-  isSafeKey,
-  listDirectory,
-  listAllFolders,
-  presignUpload,
-  presignDownload,
-  deleteObject,
-  moveObject,
-  createFolder,
-  objectExists,
-};

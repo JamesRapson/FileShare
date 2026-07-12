@@ -1,15 +1,13 @@
-'use strict';
+import path from 'path';
+import express, { Application, Request, Response, NextFunction } from 'express';
+import cookieParser from 'cookie-parser';
 
-const path = require('path');
-const express = require('express');
-const cookieParser = require('cookie-parser');
+import config from './config';
+import * as auth from './auth';
+import authRoutes from './routes/authRoutes';
+import apiRoutes from './routes/apiRoutes';
 
-const config = require('./config');
-const auth = require('./auth');
-const authRoutes = require('./routes/authRoutes');
-const apiRoutes = require('./routes/apiRoutes');
-
-function createApp() {
+export function createApp(): Application {
   const app = express();
 
   app.set('view engine', 'ejs');
@@ -28,10 +26,10 @@ function createApp() {
   app.use(auth.loadUser);
 
   // Health check (useful for monitoring / smoke tests).
-  app.get('/health', (req, res) => res.json({ ok: true }));
+  app.get('/health', (_req: Request, res: Response) => res.json({ ok: true }));
 
   // Login page.
-  app.get('/login', (req, res) => {
+  app.get('/login', (req: Request, res: Response) => {
     if (req.user) return res.redirect('/');
     res.render('login', { error: null, user: null });
   });
@@ -41,7 +39,7 @@ function createApp() {
   // Everything below requires authentication.
   app.use('/api', auth.requireAuth, apiRoutes);
 
-  app.get('/', auth.requireAuth, (req, res) => {
+  app.get('/', auth.requireAuth, (req: Request, res: Response) => {
     res.render('index', {
       user: req.user,
       bucket: config.bucket,
@@ -49,7 +47,7 @@ function createApp() {
   });
 
   // 404
-  app.use((req, res) => {
+  app.use((req: Request, res: Response) => {
     if (req.path.startsWith('/api/')) {
       return res.status(404).json({ error: 'Not found' });
     }
@@ -57,16 +55,14 @@ function createApp() {
   });
 
   // Error handler.
-  // eslint-disable-next-line no-unused-vars
-  app.use((err, req, res, next) => {
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     console.error('Unhandled error:', err);
+    const message = err instanceof Error ? err.message : 'Internal server error';
     if (req.path.startsWith('/api/')) {
-      return res.status(500).json({ error: err.message || 'Internal server error' });
+      return res.status(500).json({ error: message });
     }
     res.status(500).send('Internal server error');
   });
 
   return app;
 }
-
-module.exports = { createApp };

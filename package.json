@@ -2,11 +2,12 @@
   "name": "fileshareapp",
   "version": "1.0.0",
   "description": "Browse, upload, download, delete and move objects in an S3 bucket. Express app on AWS Lambda with Google sign-in.",
-  "main": "lambda.js",
+  "main": "dist/lambda.js",
   "type": "commonjs",
   "scripts": {
-    "start": "node local.js",
-    "dev": "node local.js",
+    "start": "tsx local.ts",
+    "dev": "tsx watch local.ts",
+    "typecheck": "tsc --noEmit",
     "build": "node scripts/build.js"
   },
   "engines": {
@@ -22,6 +23,12 @@
     "serverless-http": "^3.2.0"
   },
   "devDependencies": {
-    "dotenv": "^16.4.5"
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^4.17.25",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^20.19.43",
+    "dotenv": "^16.4.5",
+    "tsx": "^4.23.0",
+    "typescript": "^5.9.3"
   }
 }

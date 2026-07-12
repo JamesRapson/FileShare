@@ -1,18 +1,18 @@
-'use strict';
-
-const express = require('express');
-const s3 = require('../s3');
+import express, { Request, Response, NextFunction, RequestHandler } from 'express';
+import * as s3 from '../s3';
 
 const router = express.Router();
 
 // Wrap async handlers so rejected promises become Express errors.
-const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+type AsyncHandler = (req: Request, res: Response, next: NextFunction) => Promise<unknown>;
+const wrap = (fn: AsyncHandler): RequestHandler => (req, res, next) =>
+  Promise.resolve(fn(req, res, next)).catch(next);
 
 // List folders + objects at a path (prefix).
 router.get(
   '/list',
   wrap(async (req, res) => {
-    const prefix = req.query.prefix || '';
+    const prefix = typeof req.query.prefix === 'string' ? req.query.prefix : '';
     const result = await s3.listDirectory(prefix);
     res.json(result);
   })
@@ -21,7 +21,7 @@ router.get(
 // List every folder (prefix) in the bucket, for the move-to-folder picker.
 router.get(
   '/folders',
-  wrap(async (req, res) => {
+  wrap(async (_req, res) => {
     const folders = await s3.listAllFolders();
     res.json({ folders });
   })
@@ -92,4 +92,4 @@ router.post(
   })
 );
 
-module.exports = router;
+export default router;

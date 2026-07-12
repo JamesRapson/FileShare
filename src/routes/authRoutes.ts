@@ -1,13 +1,11 @@
-'use strict';
-
-const express = require('express');
-const config = require('../config');
-const auth = require('../auth');
+import express, { Request, Response } from 'express';
+import config from '../config';
+import * as auth from '../auth';
 
 const router = express.Router();
 
 // Kick off the Google OAuth flow.
-router.get('/google', (req, res) => {
+router.get('/google', (req: Request, res: Response) => {
   if (!config.google.clientId) {
     return res.status(500).send('Google OAuth is not configured.');
   }
@@ -17,8 +15,10 @@ router.get('/google', (req, res) => {
 });
 
 // OAuth callback: validate state, exchange the code, apply access policy.
-router.get('/google/callback', async (req, res) => {
-  const { code, state, error } = req.query;
+router.get('/google/callback', async (req: Request, res: Response) => {
+  const code = typeof req.query.code === 'string' ? req.query.code : '';
+  const state = typeof req.query.state === 'string' ? req.query.state : '';
+  const error = typeof req.query.error === 'string' ? req.query.error : '';
   const expectedState = req.cookies ? req.cookies[config.oauthStateCookieName] : null;
   auth.clearStateCookie(res);
 
@@ -50,15 +50,15 @@ router.get('/google/callback', async (req, res) => {
   }
 });
 
-router.post('/logout', (req, res) => {
+router.post('/logout', (req: Request, res: Response) => {
   auth.clearSessionCookie(res);
   res.redirect('/login');
 });
 
 // Allow GET logout too, for convenience from a link.
-router.get('/logout', (req, res) => {
+router.get('/logout', (req: Request, res: Response) => {
   auth.clearSessionCookie(res);
   res.redirect('/login');
 });
 
-module.exports = router;
+export default router;
